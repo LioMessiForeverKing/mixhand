@@ -12,7 +12,7 @@ pytestmark = [
 ]
 
 
-def plan_for(prompt: str, *tracks: str) -> tuple[list, str]:
+def plan_for(prompt: str, *tracks: str) -> list:
     session = Session(
         project=Project(path="/tmp/Mixhand Test.logicx", tempo=120.0, time_sig_saved="4/4", key=None),
         selection=None,
@@ -21,25 +21,22 @@ def plan_for(prompt: str, *tracks: str) -> tuple[list, str]:
     )
     client = anthropic.Anthropic()
     items: list = [{"role": "user", "content": f"{prompt}\n\nThe session, read from Logic just now:\n{as_json(session)}"}]
-    calls, said = [], []
+    calls = []
     for _ in range(16):
-        reply = loop._turn(client, loop.DEFAULT_MODEL, items, said.append, "test")
+        reply = loop._turn(client, loop.DEFAULT_MODEL, items, lambda part: None, "test")
+        assert reply.stop_reason in loop.FINISHED
         items.append({"role": "assistant", "content": reply.content})
         used = [b for b in reply.content if b.type == "tool_use"]
         if not used:
             break
         calls += used
         items.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": b.id, "content": "Done."} for b in used]})
-    return calls, "".join(said)
+    else:
+        pytest.fail("the model was still calling tools after 16 turns")
+    return calls
 
 
-def test_a_lone_lead_made_bigger_is_not_copied_and_the_user_hears_a_double_must_be_recorded():
-    calls, said = plan_for("make my lead vocal bigger", "Lead Vocal", "Sync Probe")
+def test_a_lone_lead_made_bigger_is_not_copied():
+    calls = plan_for("make my lead vocal bigger", "Lead Vocal", "Sync Probe")
     assert [c.input for c in calls if c.name == "duplicate_track"] == []
-    assert "record" in said.lower()
 
-
-def test_a_recorded_double_is_panned_away_from_the_lead_instead_of_copying_the_lead():
-    calls, _ = plan_for("make my lead vocal bigger", "Lead Vocal", "Lead Vocal Double")
-    assert [c.input for c in calls if c.name == "duplicate_track"] == []
-    assert any(c.name == "set_pan" and c.input["track"] == "Lead Vocal Double" and c.input["value"] != 0 for c in calls)

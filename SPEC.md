@@ -128,7 +128,7 @@ System prompt essentials (write in `planner/system_prompt.md`, keep it editable)
 - You are a vocal producer working inside the user's Logic Pro session. You can only act through the provided tools. Stock Logic plugins only, from `available_plugins`.
 - Before calling tools, write a short plan in plain English (3–6 sentences) describing what you'll do and why. Then execute.
 - For every tool call, include a `reason` argument: one sentence, specific to this session (reference the track, the problem, the number).
-- Typical "bigger, more professional chorus vocal" plan: lead chain (Channel EQ, Compressor; DeEsser, the Low Cut and the ratio are out of Mixhand's reach, `SETUP.md`), a reverb aux (ChromaVerb) and a delay aux (Stereo Delay) with sends from all vocal tracks; recorded doubles, if the session has them, panned L/R with EQ, 4–8 dB under the lead. A `duplicate_track` copy plays the same take, so it adds level, not width: with only the lead, the model says a double has to be recorded. Adapt to what's actually in the session.
+- Typical "bigger, more professional chorus vocal" plan: lead chain (Channel EQ, Compressor; DeEsser, the Low Cut and the ratio are out of Mixhand's reach, `SETUP.md`), two doubles panned L/R with EQ, a reverb aux (ChromaVerb) and a delay aux (Stereo Delay) with sends from all vocal tracks, doubles 4–8 dB under the lead. Adapt to what's actually in the session. A `duplicate_track` copy plays the same take, so it adds level, not width; the model never presents one as a double.
 - Never delete, never touch non-vocal tracks unless asked, never change tempo/key/project settings.
 - Keep it to ≤ 14 actions. A demo must complete in under 45 seconds of Logic activity.
 
@@ -151,7 +151,7 @@ Conversational follow-ups ("make the doubles quieter") reuse the same loop with 
 `mixhand` entry point (`typer`). Commands:
 - `doctor` — checks §4 environment assumptions, prints pass/fail
 - `state` — prints session JSON
-- `produce "<prompt>"` — the main loop, streamed: plan text, then a live action log (`✔ Duplicated Lead Vocal → Chorus Double L — panned −40 so the lead stays centered`), then a `›` prompt for follow-ups (§6)
+- `produce "<prompt>"` — the main loop, streamed: plan text, then a live action log (`✔ Inserted Compressor on Lead Vocal slot 0 — holds the lead steady over the doubles`), then a `›` prompt for follow-ups (§6)
 - `undo` — undoes the last AI action group: a whole `produce` conversation, follow-ups included
 - `explain` — reprints what the last run showed (plan text, follow-ups, each action and its reason, refusals, why it stopped) from `logs/actions.jsonl`, and says if the run never logged an end or if `undo` began on it
 
