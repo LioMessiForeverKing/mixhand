@@ -50,7 +50,8 @@ export MIXHAND_PROJECT=~/Music/Logic/testprojectformixhand.logicx
 
 `mixhand produce` also needs `ANTHROPIC_API_KEY`, a key from the Claude Console, kept in the Keychain:
 `export ANTHROPIC_API_KEY="$(security find-generic-password -a "$USER" -s ANTHROPIC_API_KEY -w)"`.
-`MIXHAND_MODEL` picks the planner's model; unset or blank, it is `claude-opus-5-5`.
+`MIXHAND_MODEL` picks the planner's model; unset or blank, it is `claude-opus-5-5`. It takes a model that
+accepts effort and progress-update thinking: Claude Opus 5.5, Sonnet 5.5 or Fable 5.2.
 
 `MIXHAND_PROJECT` is the only project Mixhand will touch. Every write and every undo first
 checks that it is the front document, and refuses otherwise. Point it at a copy, never at a

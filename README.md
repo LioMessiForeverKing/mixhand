@@ -52,7 +52,8 @@ export ANTHROPIC_API_KEY=...
 uv run mixhand doctor
 ```
 
-`MIXHAND_MODEL` picks the planner's model; unset or blank, it is `claude-opus-5-5`.
+`MIXHAND_MODEL` picks the planner's model; unset or blank, it is `claude-opus-5-5`. It takes a model that
+accepts effort and progress-update thinking: Claude Opus 5.5, Sonnet 5.5 or Fable 5.2.
 
 `MIXHAND_PROJECT` is the only project Mixhand will touch. Every write and every undo first checks
 that it is the front document, and refuses otherwise. Point it at a copy, never at a song you care

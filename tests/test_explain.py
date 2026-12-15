@@ -188,3 +188,15 @@ def test_a_refused_follow_up_leaves_the_last_reply_explained_as_ended(logic, mon
     replayed = explain().stdout.splitlines()
     assert replayed[-3:-1] == [FOLLOW_UP, "› pan it"]
     assert replayed[-1].startswith("✖ Logic changed since Mixhand's last reply")
+
+
+def test_produce_without_a_key_stops_before_reading_logic(logic, monkeypatch, tmp_path):
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr("mixhand.cli.read_session", lambda *a, **k: pytest.fail("Logic was read"))
+    result = CliRunner().invoke(app, ["produce", "make it bigger"])
+    assert result.exit_code == 1
+    assert "no Claude API key: export ANTHROPIC_API_KEY" in result.output
+    assert "undo" not in result.output

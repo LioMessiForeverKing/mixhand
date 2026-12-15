@@ -100,6 +100,8 @@ def produce(
     out = Out()
     try:
         client = anthropic.Anthropic()
+        if not (client.api_key or client.auth_token or client.credentials):
+            raise loop.PlannerError("no Claude API key: export ANTHROPIC_API_KEY, as SETUP.md shows")
         with LogicPro.from_env() as logic:
             session = read_session(logic, key=(key or "").strip() or None, selection=selection)
             started = True

@@ -40,7 +40,11 @@ def call(name, n=1, **args):
 class Stream:
     def __init__(self, response):
         self.response = response
-        self.events = [SimpleNamespace(type="text", text=block.text) for block in response.content if block.type == "text"]
+        self.events = [
+            SimpleNamespace(type="text", text=block.text) if block.type == "text" else SimpleNamespace(type="thinking", thinking=block.thinking)
+            for block in response.content
+            if block.type in ("text", "thinking")
+        ]
 
     def __enter__(self):
         return self
@@ -60,6 +64,7 @@ class Client:
         self.replies = list(replies)
         self.requests = []
         self.beta = SimpleNamespace(messages=self)
+        self.api_key = "sk-ant-test"
 
     def stream(self, **request):
         self.requests.append(json.loads(json.dumps(request, default=lambda item: item.model_dump(exclude_none=True))))
@@ -123,6 +128,18 @@ def test_the_plan_streams_then_each_valid_action_runs_and_its_result_goes_back_t
     assert [(a["tool"], a["undo_steps"]) for a in group["actions"]] == [("duplicate_track", 2), ("set_pan", 0)]
     assert (group["undo_title_before"], group["undo_title_after"], group["failed"]) == ("Undo Rename Track", "Undo Create Tracks", None)
     assert (group["project"], group["tracks_after"]) == ("/tmp/x.logicx", ["Lead Vocal", "Double"])
+
+
+def test_a_plan_sent_as_a_progress_update_is_shown_logged_and_sent_back_whole(logic):
+    update = {"type": "thinking", "thinking": "I'll double the lead.", "signature": "sig_1"}
+    client = Client(reply(update, call("duplicate_track", 1, source="Lead Vocal", new_name="Double")), reply("Doubled."))
+    shown = run(client)
+
+    assert shown == "I'll double the lead.Doubled."
+    assert client.requests[1]["messages"][1]["content"][0] == update
+    assert client.requests[0]["thinking"] == {"type": "adaptive", "display": "updates"}
+    events = [json.loads(line) for line in LOG_PATH.read_text().splitlines()]
+    assert "I'll double the lead." in [e.get("text") for e in events if e["event"] == "planner.text"]
 
 
 def test_an_invalid_action_is_not_run_and_the_model_is_told_why(logic):

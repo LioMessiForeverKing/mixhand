@@ -140,15 +140,16 @@ def _turn(client: anthropic.Anthropic, model: str, items: list, text: Callable[[
             messages=items,
             tools=TOOLS,
             tool_choice={"type": "auto", "disable_parallel_tool_use": True},
+            thinking={"type": "adaptive", "display": "updates"},
             output_config={"effort": "medium"},
             cache_control={"type": "ephemeral"},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
+            betas=["thinking-display-updates-2026-08-18"],
         ) as stream:
             for event in stream:
-                if event.type == "text":
-                    text(event.text)
-                    shown.append(event.text)
+                part = event.text if event.type == "text" else event.thinking if event.type == "thinking" else ""
+                if part:
+                    text(part)
+                    shown.append(part)
             return stream.get_final_message()
     finally:
         if shown:
