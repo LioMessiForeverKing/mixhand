@@ -1,10 +1,9 @@
-import json
 import os
 from collections.abc import Callable
 from pathlib import Path
 
-import openai
-from openai.types.responses import Response
+import anthropic
+from anthropic.types.beta import BetaMessage
 
 from mixhand.executor import ActionResult
 from mixhand.executor.actionlog import log
@@ -25,11 +24,10 @@ from mixhand.planner.validate import InvalidAction, Plan, validate
 from mixhand.state.models import Session, as_json
 
 MODEL_ENV = "MIXHAND_MODEL"
-DEFAULT_MODEL = "gpt-6-sol"
+DEFAULT_MODEL = "claude-opus-5-5"
 RETRIES = 2
 SYSTEM_PROMPT = Path(__file__).with_name("system_prompt.md")
-# The SDK hands back a final response only after response.completed, so a cut-off reply is read off its own event.
-FINAL_EVENTS = ("response.completed", "response.incomplete", "response.failed")
+FINISHED = ("end_turn", "tool_use")
 EXECUTE: dict[str, Callable[..., ActionResult]] = {
     "duplicate_track": duplicate_track,
     "insert_plugin": insert_plugin,
@@ -48,7 +46,7 @@ class PlannerError(Exception):
 
 def produce(
     logic: LogicPro,
-    client: openai.OpenAI,
+    client: anthropic.Anthropic,
     prompt: str,
     session: Session,
     text: Callable[[str], None],
@@ -66,7 +64,7 @@ def produce(
                 _run(logic, client, model, plan, group, items, text, line)
             except BaseException as e:
                 if plan.actions or not saved:
-                    end_group(logic, group, failed=None if isinstance(e, (PlannerError, openai.APIError)) else _why(e))
+                    end_group(logic, group, failed=None if isinstance(e, (PlannerError, anthropic.APIError)) else _why(e))
                 raise
             saved = end_group(logic, group)
             prompt = follow_up()
@@ -87,7 +85,7 @@ def _why(e: BaseException) -> str:
 
 def _run(
     logic: LogicPro,
-    client: openai.OpenAI,
+    client: anthropic.Anthropic,
     model: str,
     plan: Plan,
     group: Group,
@@ -98,18 +96,19 @@ def _run(
     refused = 0
     while True:
         response = _turn(client, model, items, text, group.run)
-        if response.status != "completed":
-            reason = response.incomplete_details.reason if response.incomplete_details else response.status
-            raise PlannerError(f"the model's reply stopped short ({reason}), so none of its actions were run")
-        if any(part.type == "refusal" for o in response.output if o.type == "message" for part in o.content):
+        if response.stop_reason == "refusal":
             raise PlannerError("the model declined to go on")
-        items += response.output
-        calls = [o for o in response.output if o.type == "function_call"]
+        if response.stop_reason not in FINISHED:
+            raise PlannerError(f"the model's reply stopped short ({response.stop_reason}), so none of its actions were run")
+        items.append({"role": "assistant", "content": response.content})
+        calls = [block for block in response.content if block.type == "tool_use"]
         if not calls:
             return
+        results: list = []
+        items.append({"role": "user", "content": results})
         for call in calls:
             try:
-                args = _arguments(call.arguments)
+                args = dict(call.input)
                 validate(call.name, args, plan)
             except InvalidAction as e:
                 refused += 1
@@ -118,7 +117,7 @@ def _run(
                 line("fail", detail)
                 if refused > RETRIES:
                     raise PlannerError(f"the model gave {refused} invalid actions in a row, so the run stopped") from e
-                items.append({"type": "function_call_output", "call_id": call.call_id, "output": f"Refused: {e}"})
+                results.append({"type": "tool_result", "tool_use_id": call.id, "content": f"Refused: {e}", "is_error": True})
                 continue
             refused = 0
             reason = args.pop("reason")
@@ -128,36 +127,29 @@ def _run(
             plan.apply(call.name, args, result)
             log("planner.action", run=group.run, tool=call.name, args=args, detail=result.detail, reason=reason)
             line("pass", result.detail, reason)
-            items.append({"type": "function_call_output", "call_id": call.call_id, "output": result.detail})
+            results.append({"type": "tool_result", "tool_use_id": call.id, "content": result.detail})
 
 
-def _arguments(raw: str) -> object:
-    try:
-        return json.loads(raw)
-    except ValueError as e:
-        raise InvalidAction(f"the arguments were not valid JSON: {raw!r}") from e
-
-
-def _turn(client: openai.OpenAI, model: str, items: list, text: Callable[[str], None], run: str) -> Response:
+def _turn(client: anthropic.Anthropic, model: str, items: list, text: Callable[[str], None], run: str) -> BetaMessage:
     shown: list[str] = []
     try:
-        with client.responses.stream(
+        with client.beta.messages.stream(
             model=model,
-            instructions=SYSTEM_PROMPT.read_text(),
-            input=items,
+            max_tokens=64000,
+            system=SYSTEM_PROMPT.read_text(),
+            messages=items,
             tools=TOOLS,
-            parallel_tool_calls=False,
+            tool_choice={"type": "auto", "disable_parallel_tool_use": True},
+            output_config={"effort": "medium"},
+            cache_control={"type": "ephemeral"},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
         ) as stream:
-            final = None
             for event in stream:
-                if event.type == "response.output_text.delta":
-                    text(event.delta)
-                    shown.append(event.delta)
-                elif event.type in FINAL_EVENTS:
-                    final = event.response
+                if event.type == "text":
+                    text(event.text)
+                    shown.append(event.text)
+            return stream.get_final_message()
     finally:
         if shown:
             log("planner.text", run=run, text="".join(shown))
-    if final is None:
-        raise PlannerError("the model's reply ended without a final response, so none of its actions were run")
-    return final

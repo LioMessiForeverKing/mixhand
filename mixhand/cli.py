@@ -1,6 +1,6 @@
 import sys
 
-import openai
+import anthropic
 import typer
 
 from mixhand import doctor as doctor_checks
@@ -99,7 +99,7 @@ def produce(
     started = False
     out = Out()
     try:
-        client = openai.OpenAI()
+        client = anthropic.Anthropic()
         with LogicPro.from_env() as logic:
             session = read_session(logic, key=(key or "").strip() or None, selection=selection)
             started = True
@@ -111,7 +111,7 @@ def produce(
         if started:
             typer.echo("mixhand undo says what the finished actions left to undo.", err=True)
         raise typer.Exit(1)
-    except (loop.PlannerError, openai.OpenAIError) as e:
+    except (loop.PlannerError, anthropic.AnthropicError) as e:
         out.end_line()
         typer.echo(f"{MARKS['fail']} {e}", err=True)
         if started:
