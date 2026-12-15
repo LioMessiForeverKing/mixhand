@@ -75,6 +75,8 @@ def logic_in_front(request, monkeypatch):
     if request.node.get_closest_marker("live") is None:
         for module in ("mixhand.state.reader", "mixhand.planner.loop", "mixhand.executor.group"):
             monkeypatch.setattr(f"{module}.bring_forward", lambda: None)
+        monkeypatch.setattr("mixhand.cli.front_app", lambda: "com.example.terminal")
+        monkeypatch.setattr("mixhand.cli.give_back", lambda app: None)
 
 
 def not_in_front():

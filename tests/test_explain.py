@@ -200,3 +200,25 @@ def test_produce_without_a_key_stops_before_reading_logic(logic, monkeypatch, tm
     assert result.exit_code == 1
     assert "no Claude API key: export ANTHROPIC_API_KEY" in result.output
     assert "undo" not in result.output
+
+
+def test_each_follow_up_is_asked_with_the_terminal_back_in_front(logic, monkeypatch):
+    seen = []
+    monkeypatch.setattr("mixhand.cli.front_app", lambda: seen.append("front") or "com.example.terminal")
+    monkeypatch.setattr("mixhand.cli.read_session", lambda logic, key, selection: seen.append("read") or session())
+    monkeypatch.setattr("mixhand.planner.loop.bring_forward", lambda: seen.append("logic"))
+    monkeypatch.setattr("mixhand.cli.give_back", lambda app: seen.append(app))
+    shown = produce(monkeypatch, doubled(), reply("Doubled."), reply(call("set_pan", 2, track="Double", value=-40)), reply("Panned."), typed="pan it left\n")
+    assert shown.exit_code == 0, shown.output
+    assert seen == ["front", "read", "logic", "com.example.terminal", "logic", "com.example.terminal"]
+
+
+def test_a_terminal_that_cannot_be_brought_back_only_warns(logic, monkeypatch):
+    def stuck(app):
+        raise ExecutorError(f"switching back to {app} failed: not running")
+
+    monkeypatch.setattr("mixhand.cli.give_back", stuck)
+    shown = produce(monkeypatch, doubled(), reply("Doubled."))
+    assert shown.exit_code == 0, shown.output
+    assert "? switching back to com.example.terminal failed: not running; click your terminal before typing" in shown.output
+    assert "mixhand undo reverses this run." in shown.output

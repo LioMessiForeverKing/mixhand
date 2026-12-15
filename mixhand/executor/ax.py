@@ -599,6 +599,14 @@ end tell
 error "Logic did not come to the front with a window showing"
 """
 
+FRONT_APP = 'tell application "System Events" to get bundle identifier of first process whose frontmost is true'
+
+GIVE_BACK = """
+on run {bundleId}
+    tell application id bundleId to activate
+end run
+"""
+
 # A menu item's title is only refreshed when its menu opens.
 UNDO_TITLE = """
 tell application "System Events" to tell process "Logic Pro"
@@ -648,6 +656,14 @@ def set_delay_param(strip: str, label: str, wanted: str, target: str, limit: int
 
 def bring_forward() -> None:
     _run(BRING_FORWARD, "bringing Logic to the front")
+
+
+def front_app() -> str:
+    return _run(FRONT_APP, "reading which app is in front")
+
+
+def give_back(app: str) -> None:
+    _run(GIVE_BACK, f"switching back to {app}", app)
 
 
 def undo_title() -> str:
