@@ -10,7 +10,7 @@ $ mixhand produce "Make my chorus vocals sound bigger and more professional. Kee
 
 Mixhand is a terminal agent for macOS. It drives Logic through
 [LogicProMCP](https://github.com/MongLong0214/logic-pro-mcp) and the Accessibility API, and plans
-with the OpenAI Responses API.
+with the Claude API.
 
 ## What it can do
 
@@ -37,7 +37,7 @@ Mixhand is pinned to the versions it was measured on, and `mixhand doctor` fails
 - macOS with **Logic Pro 12.3.1**
 - **LogicProMCP 3.16.0**
 - Python 3.11 or later, with [uv](https://docs.astral.sh/uv/)
-- An OpenAI API key, for `produce`
+- A Claude API key, for `produce`
 
 `SETUP.md` walks through installing LogicProMCP, granting Accessibility and Automation permissions,
 and why each version is pinned.
@@ -48,11 +48,12 @@ and why each version is pinned.
 uv sync
 export MIXHAND_LOGICPROMCP=~/.local/bin/LogicProMCP
 export MIXHAND_PROJECT=~/Music/Logic/my-copy.logicx
-export OPENAI_API_KEY=...
+export ANTHROPIC_API_KEY=...
 uv run mixhand doctor
 ```
 
-`MIXHAND_MODEL` picks the planner's model; unset or blank, it is `gpt-6-sol`.
+`MIXHAND_MODEL` picks the planner's model; unset or blank, it is `claude-opus-5-5`. It takes a model that
+accepts effort and progress-update thinking: Claude Opus 5.5, Sonnet 5.5 or Fable 5.2.
 
 `MIXHAND_PROJECT` is the only project Mixhand will touch. Every write and every undo first checks
 that it is the front document, and refuses otherwise. Point it at a copy, never at a song you care

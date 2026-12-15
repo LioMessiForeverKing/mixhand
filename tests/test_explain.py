@@ -47,7 +47,7 @@ def logic(tmp_path, monkeypatch):
 
 
 def produce(monkeypatch, *replies, typed=""):
-    monkeypatch.setattr("mixhand.cli.openai.OpenAI", lambda: Client(*replies))
+    monkeypatch.setattr("mixhand.cli.anthropic.Anthropic", lambda: Client(*replies))
     return CliRunner().invoke(app, ["produce", "make it bigger"], input=typed + "\n")
 
 
@@ -124,7 +124,7 @@ def test_a_run_stopped_by_a_failed_action_replays_the_failure(logic, monkeypatch
 
 
 @pytest.mark.parametrize(
-    "last", [reply("Done."), reply("Cut off.", status="incomplete", incomplete="max_output_tokens")], ids=["finished", "cut-off"]
+    "last", [reply("Done."), reply("Cut off.", stop_reason="max_tokens")], ids=["finished", "cut-off"]
 )
 def test_a_run_whose_end_could_not_be_logged_replays_the_error_produce_showed(logic, monkeypatch, last):
     def stalled():
@@ -188,3 +188,15 @@ def test_a_refused_follow_up_leaves_the_last_reply_explained_as_ended(logic, mon
     replayed = explain().stdout.splitlines()
     assert replayed[-3:-1] == [FOLLOW_UP, "› pan it"]
     assert replayed[-1].startswith("✖ Logic changed since Mixhand's last reply")
+
+
+def test_produce_without_a_key_stops_before_reading_logic(logic, monkeypatch, tmp_path):
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr("mixhand.cli.read_session", lambda *a, **k: pytest.fail("Logic was read"))
+    result = CliRunner().invoke(app, ["produce", "make it bigger"])
+    assert result.exit_code == 1
+    assert "no Claude API key: export ANTHROPIC_API_KEY" in result.output
+    assert "undo" not in result.output

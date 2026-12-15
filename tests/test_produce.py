@@ -2,7 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from openai.types.responses import Response
+from anthropic.types.beta import BetaMessage
 from test_validate import session
 
 from mixhand.executor import ActionResult, ExecutorError
@@ -12,45 +12,39 @@ from mixhand.planner import loop
 from mixhand.planner.loop import PlannerError, produce
 
 
-def reply(*output, status="completed", incomplete=None):
-    items = [
-        {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": o, "annotations": []}]}
-        if isinstance(o, str)
-        else o
-        for o in output
-    ]
-    return Response.model_validate(
+FINISHED = object()
+
+
+def reply(*output, stop_reason=FINISHED):
+    content = [{"type": "text", "text": o} if isinstance(o, str) else o for o in output]
+    if stop_reason is FINISHED:
+        stop_reason = "tool_use" if any(block["type"] == "tool_use" for block in content) else "end_turn"
+    return BetaMessage.model_validate(
         {
-            "id": "resp_1",
-            "object": "response",
-            "created_at": 0,
-            "model": "gpt-6-sol",
-            "status": status,
-            "incomplete_details": {"reason": incomplete} if incomplete else None,
-            "output": items,
-            "parallel_tool_calls": False,
-            "tool_choice": "auto",
-            "tools": [],
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-opus-5-5",
+            "content": content,
+            "stop_reason": stop_reason,
+            "stop_sequence": None,
+            "usage": {"input_tokens": 1, "output_tokens": 1},
         }
     )
 
 
 def call(name, n=1, **args):
-    arguments = json.dumps({**args, "reason": f"reason {n}"})
-    return {"type": "function_call", "id": f"fc_{n}", "call_id": f"call_{n}", "name": name, "arguments": arguments, "status": "completed"}
+    return {"type": "tool_use", "id": f"toolu_{n}", "name": name, "input": {**args, "reason": f"reason {n}"}}
 
 
 class Stream:
-    def __init__(self, response, ends=True):
+    def __init__(self, response):
+        self.response = response
         self.events = [
-            SimpleNamespace(type="response.output_text.delta", delta=part.text)
-            for o in response.output
-            if o.type == "message"
-            for part in o.content
-            if part.type == "output_text"
+            SimpleNamespace(type="text", text=block.text) if block.type == "text" else SimpleNamespace(type="thinking", thinking=block.thinking)
+            for block in response.content
+            if block.type in ("text", "thinking")
         ]
-        if ends:
-            self.events.append(SimpleNamespace(type=f"response.{response.status}", response=response))
 
     def __enter__(self):
         return self
@@ -61,12 +55,16 @@ class Stream:
     def __iter__(self):
         return iter(self.events)
 
+    def get_final_message(self):
+        return self.response
+
 
 class Client:
     def __init__(self, *replies):
         self.replies = list(replies)
         self.requests = []
-        self.responses = self
+        self.beta = SimpleNamespace(messages=self)
+        self.api_key = "sk-ant-test"
 
     def stream(self, **request):
         self.requests.append(json.loads(json.dumps(request, default=lambda item: item.model_dump(exclude_none=True))))
@@ -120,15 +118,28 @@ def test_the_plan_streams_then_each_valid_action_runs_and_its_result_goes_back_t
         ("set_pan", {"track": "Double", "value": -40}),
     ]
     assert lines == [("pass", "duplicate_track done", "reason 1"), ("pass", "set_pan done", "reason 2")]
-    sent = client.requests[1]["input"]
-    assert [i.get("type") for i in sent[1:]] == ["message", "function_call", "function_call_output"]
-    assert sent[-1] == {"type": "function_call_output", "call_id": "call_1", "output": "duplicate_track done"}
+    sent = client.requests[1]["messages"]
+    assert [m["role"] for m in sent] == ["user", "assistant", "user"]
+    assert sent[1]["content"][1]["input"] == {"source": "Lead Vocal", "new_name": "Double", "reason": "reason 1"}
+    assert sent[-1]["content"] == [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "duplicate_track done"}]
     assert client.requests[0]["model"] == loop.DEFAULT_MODEL
-    assert client.requests[0]["parallel_tool_calls"] is False
+    assert client.requests[0]["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
     group = json.loads(GROUP_PATH.read_text())
     assert [(a["tool"], a["undo_steps"]) for a in group["actions"]] == [("duplicate_track", 2), ("set_pan", 0)]
     assert (group["undo_title_before"], group["undo_title_after"], group["failed"]) == ("Undo Rename Track", "Undo Create Tracks", None)
     assert (group["project"], group["tracks_after"]) == ("/tmp/x.logicx", ["Lead Vocal", "Double"])
+
+
+def test_a_plan_sent_as_a_progress_update_is_shown_logged_and_sent_back_whole(logic):
+    update = {"type": "thinking", "thinking": "I'll double the lead.", "signature": "sig_1"}
+    client = Client(reply(update, call("duplicate_track", 1, source="Lead Vocal", new_name="Double")), reply("Doubled."))
+    shown = run(client)
+
+    assert shown == "I'll double the lead.Doubled."
+    assert client.requests[1]["messages"][1]["content"][0] == update
+    assert client.requests[0]["thinking"] == {"type": "adaptive", "display": "updates"}
+    events = [json.loads(line) for line in LOG_PATH.read_text().splitlines()]
+    assert "I'll double the lead." in [e.get("text") for e in events if e["event"] == "planner.text"]
 
 
 def test_an_invalid_action_is_not_run_and_the_model_is_told_why(logic):
@@ -141,8 +152,9 @@ def test_an_invalid_action_is_not_run_and_the_model_is_told_why(logic):
     run(client, lines)
 
     assert logic["ran"] == [("set_pan", {"track": "Adlib", "value": -40})]
-    refusal = client.requests[1]["input"][-1]
-    assert refusal["call_id"] == "call_1" and "no track named 'Lead Vox'" in refusal["output"]
+    refusal = client.requests[1]["messages"][-1]["content"][0]
+    assert refusal["tool_use_id"] == "toolu_1" and "no track named 'Lead Vox'" in refusal["content"]
+    assert refusal["is_error"] is True
     assert lines[0][0] == "fail"
 
 
@@ -168,30 +180,20 @@ def test_a_failed_action_stops_the_run_and_marks_the_group_so_undo_will_not_gues
     assert group["undo_title_after"] is None
 
 
-REFUSAL = {"type": "message", "id": "msg_2", "role": "assistant", "status": "completed", "content": [{"type": "refusal", "refusal": "no"}]}
-
-
 @pytest.mark.parametrize(
     ("response", "refusal"),
     [
-        (reply(call("set_pan", 1, track="Adlib", value=-40), status="incomplete", incomplete="max_output_tokens"), r"stopped short \(max_output_tokens\)"),
-        (reply(call("set_pan", 1, track="Adlib", value=-40), status="failed"), r"stopped short \(failed\)"),
-        (reply(REFUSAL, call("set_pan", 1, track="Adlib", value=-40)), "declined"),
+        (reply(call("set_pan", 1, track="Adlib", value=-40), stop_reason="max_tokens"), r"stopped short \(max_tokens\)"),
+        (reply(call("set_pan", 1, track="Adlib", value=-40), stop_reason="model_context_window_exceeded"), r"stopped short \(model_context_window_exceeded\)"),
+        (reply(call("set_pan", 1, track="Adlib", value=-40), stop_reason=None), r"stopped short \(None\)"),
+        (reply(call("set_pan", 1, track="Adlib", value=-40), stop_reason="refusal"), "declined"),
     ],
-    ids=["cut-off", "failed", "declined"],
+    ids=["cut-off", "context-full", "stream-ended-early", "declined"],
 )
 def test_a_cut_off_or_declined_turn_runs_none_of_its_actions(logic, response, refusal):
     with pytest.raises(PlannerError, match=refusal):
         run(Client(response))
     assert logic["ran"] == []
-
-
-def test_arguments_that_are_not_json_are_refused_and_sent_back(logic):
-    broken = {**call("set_pan", 1, track="Adlib", value=-40), "arguments": '{"track": "Adlib", "value": -4'}
-    client = Client(reply(broken), reply("Done.", status="completed"))
-    run(client)
-    assert logic["ran"] == []
-    assert "not valid JSON" in client.requests[1]["input"][-1]["output"]
 
 
 def test_a_blank_model_setting_falls_back_to_the_default(logic, monkeypatch):
@@ -208,17 +210,11 @@ def test_a_valid_action_between_refusals_starts_the_count_again(logic):
     assert logic["ran"] == [("set_pan", {"track": "Adlib", "value": 9})]
 
 
-def test_a_reply_that_ends_without_a_final_event_runs_none_of_its_actions(logic):
-    with pytest.raises(PlannerError, match="without a final response"):
-        run(Client(Stream(reply(call("set_pan", 1, track="Adlib", value=-40)), ends=False)))
-    assert logic["ran"] == []
-
-
 def test_a_run_that_does_nothing_leaves_the_last_run_undoable(logic):
     GROUP_PATH.parent.mkdir()
     GROUP_PATH.write_text('{"label": "the run before"}')
     with pytest.raises(PlannerError):
-        run(Client(reply(call("set_pan", 1, track="Adlib", value=-40), status="incomplete", incomplete="max_output_tokens")))
+        run(Client(reply(call("set_pan", 1, track="Adlib", value=-40), stop_reason="max_tokens")))
     assert GROUP_PATH.read_text() == '{"label": "the run before"}'
 
 
@@ -261,9 +257,9 @@ def test_a_follow_up_continues_the_conversation_and_the_same_undo_group(logic, m
 
     assert shown == "I'll double the lead.Doubled.Panned."
     assert logic["ran"][1] == ("set_pan", {"track": "Double", "value": -40})
-    before, turn_two = client.requests[1]["input"], client.requests[2]["input"]
+    before, turn_two = client.requests[1]["messages"], client.requests[2]["messages"]
     assert turn_two[: len(before)] == before
-    assert turn_two[len(before)]["type"] == "message"
+    assert turn_two[len(before)]["role"] == "assistant"
     assert turn_two[len(before) + 1 :] == [{"role": "user", "content": "pan the double left"}]
     group = json.loads(GROUP_PATH.read_text())
     assert [a["tool"] for a in group["actions"]] == ["duplicate_track", "set_pan"]
