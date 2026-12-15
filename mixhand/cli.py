@@ -16,6 +16,7 @@ from mixhand.state.reader import read_session
 NOTHING_TO_UNDO = "mixhand undo has nothing from this run to reverse."
 FOLLOW_UP = "Say what to change next, or press Return to finish."
 PROMPT = "›"
+LOGIC_ID = "com.apple.logic10"
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -173,6 +174,8 @@ def undo() -> None:
 
 def _ask_in(terminal: str, out: Out) -> str | None:
     try:
+        if terminal == LOGIC_ID:
+            raise ExecutorError("Logic was in front when produce started")
         give_back(terminal)
     except ExecutorError as e:
         out.end_line()

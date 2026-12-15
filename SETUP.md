@@ -106,7 +106,8 @@ Keep your hands off Logic while it runs, and keep the screen awake (`caffeinate 
   desktop when *Desktop & Dock › When switching to an application, switch to a Space with open
   windows* is on, as it is by default. If Logic is not running, Mixhand stops rather than launch it.
   Before asking for a follow-up, `produce` switches back to the app it was run from, so what you
-  type reaches the terminal and not Logic's key commands.
+  type reaches the terminal and not Logic's key commands. The live tests call the primitives
+  directly, so bring Logic to the front yourself before `MIXHAND_LIVE=1 uv run pytest -m live`.
 - `duplicate_track` does not use LogicProMCP's `logic_tracks.rename`. That command falls back to
   typing the name after Track › Rename Track, and when the field is not focused yet, the keystrokes
   reach Logic as key commands: about 3 in 80 live duplicates came out misnamed (` Double`), and one

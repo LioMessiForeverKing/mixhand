@@ -222,3 +222,13 @@ def test_a_terminal_that_cannot_be_brought_back_only_warns(logic, monkeypatch):
     assert shown.exit_code == 0, shown.output
     assert "? switching back to com.example.terminal failed: not running; click your terminal before typing" in shown.output
     assert "mixhand undo reverses this run." in shown.output
+
+
+def test_logic_in_front_at_the_start_is_not_handed_focus_for_a_follow_up(logic, monkeypatch):
+    handed = []
+    monkeypatch.setattr("mixhand.cli.front_app", lambda: "com.apple.logic10")
+    monkeypatch.setattr("mixhand.cli.give_back", handed.append)
+    shown = produce(monkeypatch, doubled(), reply("Doubled."))
+    assert shown.exit_code == 0, shown.output
+    assert handed == []
+    assert "? Logic was in front when produce started; click your terminal before typing" in shown.output
