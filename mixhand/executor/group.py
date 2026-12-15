@@ -6,7 +6,7 @@ from pathlib import Path
 
 from mixhand.executor import ActionResult, ExecutorError
 from mixhand.executor.actionlog import log
-from mixhand.executor.ax import read_routes, undo_title
+from mixhand.executor.ax import bring_forward, read_routes, undo_title
 from mixhand.executor.logicpro import LogicPro, same_path
 from mixhand.executor.primitives import set_pan, set_volume, undo
 
@@ -59,6 +59,7 @@ def end_group(logic: LogicPro, group: Group, failed: str | None = None) -> bool:
         return False
     group.failed = failed
     if failed is None:
+        bring_forward()
         group.undo_title_after = undo_title()
         group.tracks_after = logic.track_names()
         group.routes_after = read_routes()
@@ -73,6 +74,7 @@ def _changed(group: Group) -> bool:
 
 # A follow-up extends the run, so an edit made in Logic between turns would be undone as the run's own.
 def resume_group(logic: LogicPro, group: Group) -> None:
+    bring_forward()
     logic.require_project()
     if not _changed(group):
         now = (undo_title(), logic.track_names())
@@ -112,6 +114,7 @@ def undo_group(logic: LogicPro) -> Iterator[tuple[str, str]]:
             f"the last run stopped partway ({group.failed or 'it never finished'}), so Mixhand cannot tell how far "
             f"its last action got; undo it in Logic by hand. {_by_hand(group)}"
         )
+    bring_forward()
     project = logic.require_project()
     if not same_path(project, group.project):
         raise ExecutorError(f"the last run was in {group.project}, not {project}; open that project to undo it")

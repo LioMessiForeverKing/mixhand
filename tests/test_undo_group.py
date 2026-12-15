@@ -1,5 +1,5 @@
 import pytest
-from conftest import PROJECT, tracks
+from conftest import PROJECT, not_in_front, tracks
 
 from mixhand.executor import ExecutorError
 from mixhand.executor.group import GROUP_PATH, Action, Group, undo_group
@@ -151,3 +151,12 @@ def test_a_record_from_an_older_mixhand_is_refused_rather_than_trusted(fake, tit
     with LogicPro.from_env() as logic, pytest.raises(ExecutorError, match="older Mixhand.*by hand"):
         list(undo_group(logic))
     assert sent(fake) == []
+
+
+def test_nothing_is_undone_while_logic_cannot_be_brought_to_the_front(fake, titles, monkeypatch):
+    ran()
+    serve(fake)
+    monkeypatch.setattr("mixhand.executor.group.bring_forward", not_in_front)
+    with LogicPro.from_env() as logic, pytest.raises(ExecutorError, match="Logic Pro is not running"):
+        list(undo_group(logic))
+    assert fake.calls() == [] and GROUP_PATH.exists()

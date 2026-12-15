@@ -82,7 +82,7 @@ Plus three utilities:
 - `begin_group(label) / end_group()` — records each action of a run in `logs/group.json` so `undo_group()` can reverse the whole run. A run is a whole `produce` conversation, follow-ups included (§6), and the group is saved again at the end of each reply. Logic has no undo grouping we can drive, and volume, pan, send-level and plugin-param writes make no undo step, so every `ActionResult` carries `undo_steps` (the steps that call made) and `was` (the level a no-undo write replaced). A run that made no undo step and moved no volume or pan is not saved, so it never replaces the last run that did; a record in an older format is refused. `undo_group()` refuses unless the front project is the run's and Logic's Undo title, track list and Mixer routing all still read what they did when the run ended (a title names an operation, not whose it was), puts back each moved volume or pan on a track that existed before the run (its first write's `was`), then sends every undo step in one batch. A run that stopped on an `ExecutorError` is not undone: how far that action got is unknown, so it says what to undo by hand.
 
 Environment assumptions (enforce in a `doctor` command, fail loudly if not met):
-- Logic Pro is frontmost, Mixer is open (`X`), window at fixed size, screen at fixed resolution
+- Logic Pro is running (Mixhand brings it to the front before each read and action), Mixer is open (`X`), window at fixed size, screen at fixed resolution
 - Terminal app has Accessibility + Automation permissions
 - IAC Driver enabled with a bus named `Producer`, Logic has a Mackie Control surface pointed at it
 - Project has a cycle region set to the target section
@@ -189,7 +189,7 @@ Run it ≥15 times before recording. Capture with Screen Studio; audio via Loopb
 - **Reliability over features.** A primitive that works 7/10 is not done. Add retries with re-scrape, add waits keyed to AX state changes rather than fixed sleeps.
 - **Delete only what was named, never save.** Mixhand deletes only inside `MIXHAND_PROJECT`, and only a target named and bound to LogicProMCP's `track_ref`. It confirms each delete from a fresh read and names the undo. No overwrite, no save: the tool never calls `Cmd+S`. Test on a copy of the project.
 - **Log everything.** Every AX click, keystroke, and MIDI message goes to `logs/actions.jsonl` with timestamp and outcome.
-- **Fail loudly.** No bare `except`. No `pass`. If Logic isn't frontmost, stop.
+- **Fail loudly.** No bare `except`. No `pass`. If Logic can't be brought to the front, stop.
 - **Don't fight Logic's UI.** If a menu path is unstable, check the `SETUP.md` fallback: save a `Lead Vocal Chain` and `Double Chain` channel strip setting by hand and implement `load_channel_strip_setting(track, name)` as an alternate path for primitive 2. Prefer that over hours of AX debugging.
 - **Ask before expanding scope.** If a milestone needs something in §2 out-of-scope, stop and ask.
 - **Keep the planner prompt editable in Markdown**, not buried in Python strings.

@@ -7,6 +7,7 @@ from anthropic.types.beta import BetaMessage
 
 from mixhand.executor import ActionResult
 from mixhand.executor.actionlog import log
+from mixhand.executor.ax import bring_forward
 from mixhand.executor.group import Group, begin_group, end_group, record, resume_group
 from mixhand.executor.logicpro import LogicPro
 from mixhand.executor.primitives import (
@@ -122,6 +123,7 @@ def _run(
             refused = 0
             reason = args.pop("reason")
             plan.actions += 1
+            bring_forward()
             result = EXECUTE[call.name](logic, **args)
             record(group, call.name, args, result)
             plan.apply(call.name, args, result)

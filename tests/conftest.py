@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from mixhand.executor import ExecutorError
+
 PROJECT = "/tmp/Mixhand Test.logicx"
 FAKE = Path(__file__).parent / "fake_logicpromcp.py"
 
@@ -66,3 +68,14 @@ def fake(tmp_path, monkeypatch):
     monkeypatch.setenv("MIXHAND_PROJECT", PROJECT)
     monkeypatch.setattr("mixhand.executor.logicpro.POLL_S", 0.01)
     return f
+
+
+@pytest.fixture(autouse=True)
+def logic_in_front(request, monkeypatch):
+    if request.node.get_closest_marker("live") is None:
+        for module in ("mixhand.state.reader", "mixhand.planner.loop", "mixhand.executor.group"):
+            monkeypatch.setattr(f"{module}.bring_forward", lambda: None)
+
+
+def not_in_front():
+    raise ExecutorError("bringing Logic to the front failed: Logic Pro is not running")

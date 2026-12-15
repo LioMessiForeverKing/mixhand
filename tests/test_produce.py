@@ -378,3 +378,19 @@ def test_a_follow_up_after_a_reply_that_changed_nothing_goes_on_when_logic_is_as
     group = json.loads(GROUP_PATH.read_text())
     assert [a["tool"] for a in group["actions"]] == ["duplicate_track"]
     assert (group["undo_title_before"], group["undo_title_after"]) == ("Undo Rename Track", "Undo Create Tracks")
+
+
+def test_logic_is_brought_to_the_front_before_each_action_and_each_read_of_what_the_run_left(logic, monkeypatch):
+    undo_titles(monkeypatch, "Undo Rename Track", *["Undo Create Tracks"] * 3)
+    seen = []
+    monkeypatch.setattr("mixhand.planner.loop.bring_forward", lambda: seen.append(("action", len(logic["ran"]))))
+    monkeypatch.setattr("mixhand.executor.group.bring_forward", lambda: seen.append(("read", len(logic["ran"]))))
+    client = Client(
+        reply(call("duplicate_track", 1, source="Lead Vocal", new_name="Double")),
+        reply(call("set_pan", 2, track="Double", value=-40)),
+        reply("Done."),
+        reply(call("set_pan", 3, track="Double", value=-50)),
+        reply("Done."),
+    )
+    run(client, typed=["further left"])
+    assert seen == [("action", 0), ("action", 1), ("read", 2), ("read", 2), ("action", 2), ("read", 3)]

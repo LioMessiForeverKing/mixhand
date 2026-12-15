@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from conftest import PROJECT
+from conftest import PROJECT, not_in_front
 from typer.testing import CliRunner
 
 from mixhand.cli import app
@@ -238,3 +238,10 @@ def test_state_names_the_problem_instead_of_a_traceback(fake, mixer):
     assert result.exit_code == 1
     assert "Mixhand only touches MIXHAND_PROJECT" in result.stderr
     assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_the_session_is_not_read_while_logic_cannot_be_brought_to_the_front(fake, mixer, monkeypatch):
+    serve(fake)
+    monkeypatch.setattr("mixhand.state.reader.bring_forward", not_in_front)
+    with pytest.raises(ExecutorError, match="Logic Pro is not running"):
+        read()

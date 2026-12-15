@@ -100,9 +100,11 @@ Keep your hands off Logic while it runs, and keep the screen awake (`caffeinate 
 
 ## Known issues
 
-- LogicProMCP reads the track list live only while Logic is the frontmost app. With the terminal in
-  front, `logic://tracks` stays on names from the project file (`Track 1`), and Mixhand fails after
-  10 s. Bring Logic to the front before running anything.
+- LogicProMCP reads the track list live only while Logic is the frontmost app, and Accessibility
+  sees Logic's windows only on the current desktop. So Mixhand brings Logic to the front itself
+  before it reads the session, before each action, and before undo; macOS switches to Logic's
+  desktop when *Desktop & Dock › When switching to an application, switch to a Space with open
+  windows* is on, as it is by default. If Logic is not running, Mixhand stops rather than launch it.
 - `duplicate_track` does not use LogicProMCP's `logic_tracks.rename`. That command falls back to
   typing the name after Track › Rename Track, and when the field is not focused yet, the keystrokes
   reach Logic as key commands: about 3 in 80 live duplicates came out misnamed (` Double`), and one
