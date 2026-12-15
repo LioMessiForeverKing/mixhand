@@ -81,11 +81,15 @@ Mixhand writes to `logs/` in the directory you run it from: every action to `act
 ```bash
 uv run pytest
 MIXHAND_LIVE=1 uv run pytest -m live
+MIXHAND_LIVE_MODEL=1 uv run pytest -m model
 ```
 
 The first command runs against a fake LogicProMCP and needs no Logic. The live suite drives the real
 Logic on `MIXHAND_PROJECT`, which needs a `Lead Vocal` track with at least one region and no
 plugins. Keep your hands off Logic while it runs. `SETUP.md` says what each live test does.
+The model suite needs no Logic either: it sends the planner a made-up session through the real
+Claude API, answers every action with "Done.", and checks the plan never copies the lead to widen
+it. It costs about a dollar of API credit.
 
 ## More
 

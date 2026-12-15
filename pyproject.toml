@@ -20,4 +20,4 @@ build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["live: drives the real Logic Pro; run with MIXHAND_LIVE=1"]
+markers = ["live: drives the real Logic Pro; run with MIXHAND_LIVE=1", "model: calls the real Claude API; run with MIXHAND_LIVE_MODEL=1"]
