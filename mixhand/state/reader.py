@@ -2,6 +2,7 @@ import time
 from datetime import datetime, timezone
 
 from mixhand.executor import ExecutorError
+from mixhand.executor.ax import bring_forward
 from mixhand.executor.fader import DB_AT_RAW, pan_at_contract, raw_at_contract
 from mixhand.executor.logicpro import POLL_S, LogicPro
 from mixhand.executor.primitives import INSERTABLE, PLUGIN_MENU, SLOT_LABEL, Strip, _bus, _strip, inserts, routes
@@ -12,6 +13,7 @@ PLUGIN_AT_LABEL = {label: plugin for plugin, label in SLOT_LABEL.items()}
 
 
 def read_session(logic: LogicPro, key: str | None = None, selection: Selection | None = None) -> Session:
+    bring_forward()
     path = logic.require_project()
     started = datetime.now(timezone.utc)
     listing = _fresh(logic, "logic://tracks", started)

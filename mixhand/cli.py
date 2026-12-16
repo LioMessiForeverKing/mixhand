@@ -6,6 +6,7 @@ import typer
 from mixhand import doctor as doctor_checks
 from mixhand import explain as explain_log
 from mixhand.executor import ExecutorError
+from mixhand.executor.ax import front_app, give_back
 from mixhand.executor.group import undo_group
 from mixhand.executor.logicpro import LogicPro
 from mixhand.planner import loop
@@ -15,6 +16,7 @@ from mixhand.state.reader import read_session
 NOTHING_TO_UNDO = "mixhand undo has nothing from this run to reverse."
 FOLLOW_UP = "Say what to change next, or press Return to finish."
 PROMPT = "›"
+LOGIC_ID = "com.apple.logic10"
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -102,10 +104,11 @@ def produce(
         client = anthropic.Anthropic()
         if not (client.api_key or client.auth_token or client.credentials):
             raise loop.PlannerError("no Claude API key: export ANTHROPIC_API_KEY, as SETUP.md shows")
+        terminal = front_app() if _interactive() else None
         with LogicPro.from_env() as logic:
             session = read_session(logic, key=(key or "").strip() or None, selection=selection)
             started = True
-            follow_up = out.follow_up if _interactive() else lambda: None
+            follow_up = (lambda: _ask_in(terminal, out)) if terminal else lambda: None
             saved = loop.produce(logic, client, prompt.strip(), session, text=out.text, line=out.line, follow_up=follow_up)
     except ExecutorError as e:
         out.end_line()
@@ -167,6 +170,17 @@ def undo() -> None:
         raise typer.Exit(1)
     if not clean:
         raise typer.Exit(1)
+
+
+def _ask_in(terminal: str, out: Out) -> str | None:
+    try:
+        if terminal == LOGIC_ID:
+            raise ExecutorError("Logic was in front when produce started")
+        give_back(terminal)
+    except ExecutorError as e:
+        out.end_line()
+        typer.echo(f"{MARKS['unknown']} {e}; click your terminal before typing", err=True)
+    return out.follow_up()
 
 
 def _interactive() -> bool:

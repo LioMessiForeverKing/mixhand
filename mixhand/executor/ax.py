@@ -584,6 +584,29 @@ on setRow(w, label, wanted, target, limit)
 end setRow
 """
 
+# Logic's live track list and its windows on another desktop are only readable while it is in front.
+BRING_FORWARD = """
+tell application "System Events"
+    if not (exists process "Logic Pro") then error "Logic Pro is not running"
+end tell
+tell application "Logic Pro" to activate
+tell application "System Events" to tell process "Logic Pro"
+    repeat 50 times
+        if frontmost and (count of windows) > 0 then return
+        delay 0.1
+    end repeat
+end tell
+error "Logic did not come to the front with a window showing"
+"""
+
+FRONT_APP = 'tell application "System Events" to get bundle identifier of first process whose frontmost is true'
+
+GIVE_BACK = """
+on run {bundleId}
+    tell application id bundleId to activate
+end run
+"""
+
 # A menu item's title is only refreshed when its menu opens.
 UNDO_TITLE = """
 tell application "System Events" to tell process "Logic Pro"
@@ -629,6 +652,18 @@ def set_delay_param(strip: str, label: str, wanted: str, target: str, limit: int
     )
     was, landed, steps = out.split("\t")
     return was, landed, int(steps)
+
+
+def bring_forward() -> None:
+    _run(BRING_FORWARD, "bringing Logic to the front")
+
+
+def front_app() -> str:
+    return _run(FRONT_APP, "reading which app is in front")
+
+
+def give_back(app: str) -> None:
+    _run(GIVE_BACK, f"switching back to {app}", app)
 
 
 def undo_title() -> str:
