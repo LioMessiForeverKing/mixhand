@@ -65,7 +65,7 @@ about. Mixhand never saves.
 |---|---|
 | `mixhand doctor` | Checks that this Mac and Logic are ready, and names what is missing |
 | `mixhand state` | Prints the session Mixhand sees, as JSON |
-| `mixhand produce "<prompt>"` | Plans and runs the change, then asks for follow-ups. With `--bounce`, it also bounces Logic's cycle range before the first change and after the last follow-up |
+| `mixhand produce "<prompt>"` | Plans and runs the change, then asks for follow-ups. With `--bounce`, it also bounces the cycle range, or the whole project with cycle off, before the first change and after the last follow-up |
 | `mixhand undo` | Undoes the last run that changed something, follow-ups included |
 | `mixhand explain` | Reprints the last run's plan, actions and reasons |
 

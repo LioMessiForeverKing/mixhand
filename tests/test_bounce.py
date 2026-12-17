@@ -1,10 +1,12 @@
 import json
 import os
 import time
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from test_explain import doubled, explain, logic  # noqa: F401
+from test_explain import TRACKS, doubled, explain, logic  # noqa: F401
 from test_produce import Client, call, reply
 from typer.testing import CliRunner
 
@@ -72,6 +74,8 @@ def test_a_failed_before_bounce_stops_the_run_before_the_model_is_asked_anything
     shown, client = produce(monkeypatch, doubled(), reply("Doubled."))
     assert shown.exit_code == 1
     assert "✖ the bounce failed (artifact_not_produced_in_staging)" in shown.output
+    assert "nothing was changed" in shown.output
+    assert "mixhand undo" not in shown.output
     assert client.requests == []
     assert GROUP_PATH.read_text() == '{"label": "the run before"}'
     assert [c["side"] for c in helper.calls()] == ["before"]
@@ -87,6 +91,23 @@ def test_a_failed_after_bounce_keeps_the_run_and_its_undo(logic, helper, monkeyp
     group = json.loads(GROUP_PATH.read_text())
     assert (group["failed"], group["undo_title_after"]) == (None, "Undo Create Tracks")
     assert "mixhand undo reverses this run." in shown.output
+
+
+def test_another_project_in_front_at_the_end_gets_no_after_bounce(logic, helper, monkeypatch):
+    def elsewhere():
+        raise ExecutorError("the front Logic project is /tmp/other.logicx, not /tmp/x.logicx")
+
+    fake = SimpleNamespace(track_names=lambda: TRACKS, require_project=elsewhere)
+
+    @contextmanager
+    def from_env():
+        yield fake
+
+    monkeypatch.setattr("mixhand.cli.LogicPro.from_env", from_env)
+    shown, _ = produce(monkeypatch, doubled(), reply("Doubled."))
+    assert shown.exit_code == 0, shown.output
+    assert "? No after bounce: the front Logic project is /tmp/other.logicx" in shown.output
+    assert [c["side"] for c in helper.calls()] == ["before"]
 
 
 def test_a_missing_helper_is_refused_before_logic_is_read(logic, monkeypatch, tmp_path):

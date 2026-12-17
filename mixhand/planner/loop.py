@@ -46,6 +46,10 @@ class PlannerError(Exception):
     pass
 
 
+class NothingChanged(ExecutorError):
+    pass
+
+
 def produce(
     logic: LogicPro,
     client: anthropic.Anthropic,
@@ -67,6 +71,8 @@ def produce(
                 _bounced(group.run, "before", line)
             except BaseException as e:
                 end_group(logic, group, failed=_why(e))
+                if isinstance(e, ExecutorError):
+                    raise NothingChanged(f"{e}; nothing was changed") from e
                 raise
         while True:
             try:
@@ -80,6 +86,8 @@ def produce(
             if prompt is None:
                 if bounce:
                     try:
+                        bring_forward()
+                        logic.require_project()
                         _bounced(group.run, "after", line)
                     except ExecutorError as e:
                         detail = f"No after bounce: {e}; the changes stand, and mixhand undo still reverses them"

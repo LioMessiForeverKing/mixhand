@@ -94,7 +94,7 @@ def produce(
     key: str | None = typer.Option(None, help="The song's key, which Logic does not expose."),
     start_bar: int | None = typer.Option(None, min=1, help="First bar of the section to work on."),
     end_bar: int | None = typer.Option(None, min=2, help="Bar the section ends at."),
-    bounce: bool = typer.Option(False, help="Bounce Logic's cycle range before the first change and after the last follow-up."),
+    bounce: bool = typer.Option(False, help="Bounce the cycle range, or the whole project with cycle off, before the first change and after the last follow-up."),
 ) -> None:
     """Have the model plan the change and carry it out in Logic, one logged action at a time."""
     selection = _selection(start_bar, end_bar)
@@ -118,7 +118,7 @@ def produce(
     except ExecutorError as e:
         out.end_line()
         typer.echo(f"{MARKS['fail']} {e}", err=True)
-        if started:
+        if started and not isinstance(e, loop.NothingChanged):
             typer.echo("mixhand undo says what the finished actions left to undo.", err=True)
         raise typer.Exit(1)
     except (loop.PlannerError, anthropic.AnthropicError) as e:
