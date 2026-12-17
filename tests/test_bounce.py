@@ -110,6 +110,15 @@ def test_another_project_in_front_at_the_end_gets_no_after_bounce(logic, helper,
     assert [c["side"] for c in helper.calls()] == ["before"]
 
 
+def test_a_failed_after_bounce_on_a_run_that_changed_nothing_does_not_point_at_undo(logic, helper, monkeypatch):
+    helper(after="fail")
+    shown, _ = produce(monkeypatch, reply("Nothing to do."))
+    assert shown.exit_code == 0, shown.output
+    assert "? No after bounce: the bounce failed (artifact_not_produced_in_staging)" in shown.output
+    assert "it is that bounce; nothing was changed" in shown.output
+    assert "mixhand undo still reverses" not in shown.output
+
+
 def test_a_missing_helper_is_refused_before_logic_is_read(logic, monkeypatch, tmp_path):
     monkeypatch.setenv("MIXHAND_LOGICPROMCP", str(tmp_path / "bin" / "LogicProMCP"))
     monkeypatch.setattr("mixhand.cli.read_session", lambda *a, **k: pytest.fail("Logic was read"))

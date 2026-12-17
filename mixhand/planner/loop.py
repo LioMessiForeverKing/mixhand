@@ -90,7 +90,8 @@ def produce(
                         logic.require_project()
                         _bounced(group.run, "after", line)
                     except ExecutorError as e:
-                        detail = f"No after bounce: {e}; the changes stand, and mixhand undo still reverses them"
+                        kept = "the changes stand, and mixhand undo still reverses them" if saved else "nothing was changed"
+                        detail = f"No after bounce: {e}; {kept}"
                         log("bounce", run=group.run, side="after", status="unknown", detail=detail)
                         line("unknown", detail)
                 return saved
