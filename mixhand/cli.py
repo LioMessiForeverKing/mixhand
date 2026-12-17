@@ -7,6 +7,7 @@ from mixhand import doctor as doctor_checks
 from mixhand import explain as explain_log
 from mixhand.executor import ExecutorError
 from mixhand.executor.ax import front_app, give_back
+from mixhand.executor.bounce import helper
 from mixhand.executor.group import undo_group
 from mixhand.executor.logicpro import LogicPro
 from mixhand.planner import loop
@@ -93,6 +94,7 @@ def produce(
     key: str | None = typer.Option(None, help="The song's key, which Logic does not expose."),
     start_bar: int | None = typer.Option(None, min=1, help="First bar of the section to work on."),
     end_bar: int | None = typer.Option(None, min=2, help="Bar the section ends at."),
+    bounce: bool = typer.Option(False, help="Bounce the cycle range, or the whole project with cycle off, before the first change and after the last follow-up."),
 ) -> None:
     """Have the model plan the change and carry it out in Logic, one logged action at a time."""
     selection = _selection(start_bar, end_bar)
@@ -100,7 +102,10 @@ def produce(
         raise typer.BadParameter("say what you want done")
     started = False
     out = Out()
+    terminal = None
     try:
+        if bounce:
+            helper()
         client = anthropic.Anthropic()
         if not (client.api_key or client.auth_token or client.credentials):
             raise loop.PlannerError("no Claude API key: export ANTHROPIC_API_KEY, as SETUP.md shows")
@@ -109,11 +114,11 @@ def produce(
             session = read_session(logic, key=(key or "").strip() or None, selection=selection)
             started = True
             follow_up = (lambda: _ask_in(terminal, out)) if terminal else lambda: None
-            saved = loop.produce(logic, client, prompt.strip(), session, text=out.text, line=out.line, follow_up=follow_up)
+            saved = loop.produce(logic, client, prompt.strip(), session, text=out.text, line=out.line, follow_up=follow_up, bounce=bounce)
     except ExecutorError as e:
         out.end_line()
         typer.echo(f"{MARKS['fail']} {e}", err=True)
-        if started:
+        if started and not isinstance(e, loop.NothingChanged):
             typer.echo("mixhand undo says what the finished actions left to undo.", err=True)
         raise typer.Exit(1)
     except (loop.PlannerError, anthropic.AnthropicError) as e:
@@ -122,6 +127,9 @@ def produce(
         if started:
             typer.echo("mixhand undo reverses what was done.", err=True)
         raise typer.Exit(1)
+    finally:
+        if bounce and terminal:
+            _hand_back(terminal, out)
     out.end_line()
     typer.echo(typer.style("mixhand undo reverses this run." if saved else NOTHING_TO_UNDO, dim=True))
 
@@ -145,6 +153,8 @@ def explain() -> None:
             typer.echo(f"{PROMPT} {event['text']}")
         elif event["event"] == "planner.action":
             out.line("pass", event["detail"], event["reason"])
+        elif event["event"] == "bounce":
+            out.line(event["status"], event["detail"])
         else:
             out.line("fail", event["detail"])
     out.end_line()
@@ -173,6 +183,11 @@ def undo() -> None:
 
 
 def _ask_in(terminal: str, out: Out) -> str | None:
+    _hand_back(terminal, out)
+    return out.follow_up()
+
+
+def _hand_back(terminal: str, out: Out) -> None:
     try:
         if terminal == LOGIC_ID:
             raise ExecutorError("Logic was in front when produce started")
@@ -180,7 +195,6 @@ def _ask_in(terminal: str, out: Out) -> str | None:
     except ExecutorError as e:
         out.end_line()
         typer.echo(f"{MARKS['unknown']} {e}; click your terminal before typing", err=True)
-    return out.follow_up()
 
 
 def _interactive() -> bool:

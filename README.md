@@ -65,7 +65,7 @@ about. Mixhand never saves.
 |---|---|
 | `mixhand doctor` | Checks that this Mac and Logic are ready, and names what is missing |
 | `mixhand state` | Prints the session Mixhand sees, as JSON |
-| `mixhand produce "<prompt>"` | Plans and runs the change, then asks for follow-ups |
+| `mixhand produce "<prompt>"` | Plans and runs the change, then asks for follow-ups. With `--bounce`, it also bounces the cycle range, or the whole project with cycle off, before the first change and after the last follow-up |
 | `mixhand undo` | Undoes the last run that changed something, follow-ups included |
 | `mixhand explain` | Reprints the last run's plan, actions and reasons |
 
@@ -74,7 +74,8 @@ about. Mixhand never saves.
 
 Mixhand writes to `logs/` in the directory you run it from: every action to `actions.jsonl`, which
 `explain` reads, and the undo record of the last run that changed something to `group.json`, which
-`undo` reads.
+`undo` reads. With `--bounce`, the two bounces go to `bounces/<run>/before.aif` and `after.aif`.
+`SETUP.md` says how to install the bounce helper.
 
 ## Tests
 
@@ -86,7 +87,7 @@ MIXHAND_LIVE_MODEL=1 uv run pytest -m model
 
 The first command runs against a fake LogicProMCP and needs no Logic. The live suite drives the real
 Logic on `MIXHAND_PROJECT`, which needs a `Lead Vocal` track with at least one region and no
-plugins. Keep your hands off Logic while it runs. `SETUP.md` says what each live test does.
+plugins, and cycle on over part of it. Keep your hands off Logic while it runs. `SETUP.md` says what each live test does.
 The model suite needs no Logic either: it sends the planner a made-up session through the real
 Claude API, answers every action with "Done.", and checks the plan never copies the lead to widen
 it. It costs about a dollar of API credit.

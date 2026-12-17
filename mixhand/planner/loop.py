@@ -5,9 +5,10 @@ from pathlib import Path
 import anthropic
 from anthropic.types.beta import BetaMessage
 
-from mixhand.executor import ActionResult
+from mixhand.executor import ActionResult, ExecutorError
 from mixhand.executor.actionlog import log
 from mixhand.executor.ax import bring_forward
+from mixhand.executor.bounce import bounce as bounce_into
 from mixhand.executor.group import Group, begin_group, end_group, record, resume_group
 from mixhand.executor.logicpro import LogicPro
 from mixhand.executor.primitives import (
@@ -45,6 +46,10 @@ class PlannerError(Exception):
     pass
 
 
+class NothingChanged(ExecutorError):
+    pass
+
+
 def produce(
     logic: LogicPro,
     client: anthropic.Anthropic,
@@ -53,6 +58,7 @@ def produce(
     text: Callable[[str], None],
     line: Callable[..., None],
     follow_up: Callable[[], str | None],
+    bounce: bool = False,
 ) -> bool:
     model = os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
     plan = Plan.of(session)
@@ -60,6 +66,14 @@ def produce(
     group = begin_group(prompt, session.project.path, [c.name for c in session.tracks])
     try:
         saved = False
+        if bounce:
+            try:
+                _bounced(group.run, "before", line)
+            except BaseException as e:
+                end_group(logic, group, failed=_why(e))
+                if isinstance(e, ExecutorError):
+                    raise NothingChanged(f"{e}; nothing was changed") from e
+                raise
         while True:
             try:
                 _run(logic, client, model, plan, group, items, text, line)
@@ -70,6 +84,16 @@ def produce(
             saved = end_group(logic, group)
             prompt = follow_up()
             if prompt is None:
+                if bounce:
+                    try:
+                        bring_forward()
+                        logic.require_project()
+                        _bounced(group.run, "after", line)
+                    except ExecutorError as e:
+                        kept = "the changes stand, and mixhand undo still reverses them" if saved else "nothing was changed"
+                        detail = f"No after bounce: {e}; {kept}"
+                        log("bounce", run=group.run, side="after", status="unknown", detail=detail)
+                        line("unknown", detail)
                 return saved
             log("planner.follow_up", run=group.run, text=prompt)
             resume_group(logic, group)
@@ -78,6 +102,13 @@ def produce(
     except BaseException as e:
         log("planner.stopped", run=group.run, detail=_why(e))
         raise
+
+
+def _bounced(run: str, side: str, line: Callable[..., None]) -> None:
+    path = bounce_into(run, side)
+    detail = f"Bounced {side}: {path}"
+    log("bounce", run=run, side=side, status="pass", detail=detail, path=str(path))
+    line("pass", detail)
 
 
 def _why(e: BaseException) -> str:

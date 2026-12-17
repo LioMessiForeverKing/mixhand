@@ -31,6 +31,16 @@ install -m 755 LogicProMCP ~/.local/bin/LogicProMCP
 
 The tarball's SHA-256 is `30f632d83f70e02e67754e6cfe8e809a4d218b78a4f47bc58ff374fbdd74bf91`.
 
+`mixhand produce --bounce` also needs LogicProMCP's bounce helper, which ships in the same
+tarball. Mixhand looks for it where LogicProMCP's own installer puts it, in `share/logic-pro-mcp`
+beside the folder that holds the binary:
+
+```bash
+install -d ~/.local/share/logic-pro-mcp
+install -m 755 Scripts/logic_bounce.py Scripts/logic_bounce_ui.py Scripts/logic_ui_jxa.py \
+  Scripts/logic_input_source.py Scripts/logic_variants.py ~/.local/share/logic-pro-mcp/
+```
+
 ## 2. Grant permissions
 
 macOS charges permissions to the app that hosts the terminal, not the shell inside it. For
@@ -85,6 +95,9 @@ plugins, checks ChromaVerb is refused there with nothing changed, and undoes fiv
 threshold to ten values, then does the same on a Channel EQ with ten peak gains and ten peak
 frequencies, each set twice, checks the only undo step is the insert, and undoes it. If it fails
 partway it says so rather than guessing how many undos to send.
+Last, it bounces the cycle range, lowers `Lead Vocal` by 12 dB, bounces again, and checks from the
+samples that the second file is as long and at least 3 dB quieter, then sets the fader back to 0 dB.
+Turn cycle on over part of the vocal first; on bars 1 to 12 it measured −27.2 and −32.3 LUFS.
 Keep your hands off Logic while it runs, and keep the screen awake (`caffeinate -d`).
 
 ## SPEC §12, answered
@@ -99,6 +112,17 @@ Keep your hands off Logic while it runs, and keep the screen awake (`caffeinate 
 | Does Mackie Control over IAC move faders without focus issues? | Not needed for primitive 3. LogicProMCP's `logic_mixer.set_volume` and `set_pan` move the strip by AX increments and read it back, 20 of 20 live runs, without Logic in front. Logic moves by 10 raw units per increment, so pan lands within ±5 and volume within 0.5 dB from −5 dB up and 1.1 dB down to −17 dB. Below −17 dB one increment is 2.5 to 25 dB, so `set_volume` refuses it rather than land far from the request; this narrows SPEC's −60 dB floor on purpose. Mixhand reports where it actually landed. Mackie is untested. |
 
 ## Known issues
+
+- `--bounce` drives Logic's Bounce dialog through LogicProMCP's helper, which was written for
+  Logic 12.2 and works on 12.3.1. Logic bounces the cycle range when cycle is on, otherwise the
+  whole project. The helper saves through a fixed row of the save panel's sidebar, then watches
+  that folder for 25 s. On this Mac that row is the Desktop, so Mixhand tells it to watch
+  `~/Desktop` and the file is moved into `logs/bounces/<run>/`. On a Mac where the row is
+  another folder, or on a range too long to bounce in 25 s, the helper reports
+  `artifact_not_produced_in_staging` and the file is left in that folder. A failed
+  *before* bounce stops `produce` before any change; a failed *after* bounce leaves the run and
+  its undo as they are. A bounce adds no undo step and no track: measured on 12.3.1, 22 s of
+  48 kHz 24-bit AIFF.
 
 - LogicProMCP reads the track list live only while Logic is the frontmost app, and Accessibility
   sees Logic's windows only on the current desktop. So Mixhand brings Logic to the front itself
